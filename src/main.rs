@@ -14,15 +14,15 @@ use reqwest::{
     redirect::Policy,
 };
 use serde::Deserialize;
-use uuid::Uuid;
 
 const API_KEY_ENV: &str = "RPGWEAVE_API_KEY";
 
 #[derive(Deserialize)]
-struct World {
-    id: Uuid,
+struct Entity {
     name: String,
-    genre: String,
+    kind: String,
+    world_name: String,
+    frontmatter_url: String,
 }
 
 fn main() -> ExitCode {
@@ -54,41 +54,47 @@ fn run() -> Result<()> {
         .bearer_auth(&api_key)
         .send()
         .context("Search RPG Weave entities")?;
-    let worlds: Vec<World> = check_response(response)
+    let entities: Vec<Entity> = check_response(response)
         .context("Search RPG Weave entities")?
         .json()
-        .context("Read world search results")?;
-    if worlds.is_empty() {
-        println!("No worlds found.");
+        .context("Read entity search results")?;
+    if entities.is_empty() {
+        println!("No entities found.");
         return Ok(());
     }
-    let Some(world) = select_world(&worlds)? else {
+    let Some(entity) = select_entity(&entities)? else {
         return Ok(());
     };
 
-    let url = base_url.join(&format!("/api/worlds/{}/frontmatter", world.id))?;
+    let url = base_url
+        .join(&entity.frontmatter_url)
+        .context("Invalid entity frontmatter URL")?;
+    ensure!(
+        url.origin() == base_url.origin(),
+        "Entity frontmatter URL points outside the RPG Weave API origin"
+    );
     let response = client
         .get(url.clone())
         .bearer_auth(&api_key)
         .send()
-        .context("Download world frontmatter")?;
-    let response = check_response(response).context("Download world frontmatter")?;
+        .context("Download entity frontmatter")?;
+    let response = check_response(response).context("Download entity frontmatter")?;
     let etag = response
         .headers()
         .get(ETAG)
         .context("Download has no ETag for a conditional save")?
         .clone();
-    let original = response.bytes().context("Read world frontmatter")?;
+    let original = response.bytes().context("Read entity frontmatter")?;
     let draft_dir = tempfile::Builder::new()
         .prefix("rpgweave-")
         .tempdir()
         .context("Create a temporary draft directory")?;
-    let draft_path = draft_dir.path().join("world.md");
-    fs::write(&draft_path, &original).context("Write world draft")?;
+    let draft_path = draft_dir.path().join("entity.md");
+    fs::write(&draft_path, &original).context("Write entity draft")?;
 
     let result = (|| {
         edit_file(&draft_path)?;
-        let edited = fs::read(&draft_path).context("Read edited world draft")?;
+        let edited = fs::read(&draft_path).context("Read edited entity draft")?;
         if edited == original {
             println!("No changes to save.");
             return Ok(());
@@ -103,10 +109,10 @@ fn run() -> Result<()> {
             .send()
             .context("Upload edited frontmatter")?;
         if response.status() == StatusCode::PRECONDITION_FAILED {
-            bail!("The world changed on the server while you were editing.");
+            bail!("The entity changed on the server while you were editing.");
         }
         check_response(response).context("Upload edited frontmatter")?;
-        println!("World saved.");
+        println!("Entity saved.");
         Ok(())
     })();
 
@@ -119,10 +125,11 @@ fn run() -> Result<()> {
     }
 }
 
-fn select_world(worlds: &[World]) -> Result<Option<&World>> {
+fn select_entity(entities: &[Entity]) -> Result<Option<&Entity>> {
     let mut candidates = tempfile::tempfile().context("Create the fzf input file")?;
-    for (index, world) in worlds.iter().enumerate() {
-        let label = format!("{}  [{}]", world.name, world.genre).replace(char::is_control, " ");
+    for (index, entity) in entities.iter().enumerate() {
+        let label = format!("{}  [{}]  {}", entity.name, entity.kind, entity.world_name)
+            .replace(char::is_control, " ");
         write!(candidates, "{index}\t{label}\0").context("Write fzf candidates")?;
     }
     candidates.rewind().context("Rewind fzf input")?;
@@ -134,7 +141,7 @@ fn select_world(worlds: &[World]) -> Result<Option<&World>> {
             "--no-multi",
             "--delimiter=\t",
             "--with-nth=2..",
-            "--prompt=World> ",
+            "--prompt=Entity> ",
         ])
         .env_remove("FZF_DEFAULT_OPTS")
         .env_remove("FZF_DEFAULT_OPTS_FILE")
@@ -147,10 +154,10 @@ fn select_world(worlds: &[World]) -> Result<Option<&World>> {
         Some(0) => {
             let row = std::str::from_utf8(&selection.stdout).context("Read fzf selection")?;
             let (index, _) = row.split_once('\t').context("Invalid fzf selection")?;
-            let world = worlds
+            let entity = entities
                 .get(index.parse::<usize>().context("Invalid fzf row index")?)
                 .context("fzf row index out of range")?;
-            Ok(Some(world))
+            Ok(Some(entity))
         }
         Some(1 | 130) => Ok(None),
         _ => bail!("fzf exited with {}", selection.status),
