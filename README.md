@@ -11,12 +11,12 @@ mise trust
 mise install
 export RPGWEAVE_API_KEY='your-local-api-key' # if it isn't already set
 export EDITOR='nvim'                       # or, for example, 'code --wait'
-mise exec -- cargo run
+RPGWEAVE_API_URL=http://localhost:8000 mise exec -- cargo run
 ```
 
 To install the `rpgw` executable, run `mise exec -- cargo install --locked --path .`.
 
-Use `RPGWEAVE_API_URL` to override the default `http://localhost:8000`.
+The default API URL is `https://rpgweave.com`. Set `RPGWEAVE_API_URL` to use a different server.
 
 Pick an entity with `fzf`. You can search the list by entity name, type, or world name. Edit the downloaded Markdown file and keep the original IDs in the YAML frontmatter. Save and close your editor to push changes. An unchanged file is skipped, and pressing Esc in `fzf` cancels the selection.
 

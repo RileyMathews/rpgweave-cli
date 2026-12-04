@@ -40,7 +40,7 @@ fn run() -> Result<()> {
     ensure!(!api_key.trim().is_empty(), "RPGWEAVE_API_KEY is empty");
     let base_url = match env::var("RPGWEAVE_API_URL") {
         Ok(url) => url,
-        Err(env::VarError::NotPresent) => "http://localhost:8000".into(),
+        Err(env::VarError::NotPresent) => "https://rpgweave.com".into(),
         Err(error) => return Err(error).context("Read RPGWEAVE_API_URL"),
     };
     let base_url = Url::parse(&base_url).context("Invalid RPGWEAVE_API_URL")?;
