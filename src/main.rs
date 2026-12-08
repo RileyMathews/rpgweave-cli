@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     env, fs,
     io::{Read, Seek, Write},
     path::Path,
@@ -10,7 +11,7 @@ use anyhow::{Context, Result, bail, ensure};
 use reqwest::{
     StatusCode, Url,
     blocking::{Client, Response},
-    header::{CONTENT_TYPE, ETAG, IF_MATCH},
+    header::{ETAG, IF_MATCH},
     redirect::Policy,
 };
 use serde::Deserialize;
@@ -22,7 +23,13 @@ struct Entity {
     name: String,
     kind: String,
     world_name: String,
-    frontmatter_url: String,
+    detail_url: String,
+}
+
+#[derive(Deserialize)]
+struct EntityMarkdown {
+    description: Option<String>,
+    content: Option<String>,
 }
 
 fn main() -> ExitCode {
@@ -54,7 +61,7 @@ fn run() -> Result<()> {
         .bearer_auth(&api_key)
         .send()
         .context("Search RPG Weave entities")?;
-    let entities: Vec<Entity> = check_response(response)
+    let mut entities: Vec<Entity> = check_response(response)
         .context("Search RPG Weave entities")?
         .json()
         .context("Read entity search results")?;
@@ -62,56 +69,67 @@ fn run() -> Result<()> {
         println!("No entities found.");
         return Ok(());
     }
+    entities.retain(|entity| !matches!(entity.kind.as_str(), "calendar" | "month" | "weekday"));
+    if entities.is_empty() {
+        println!("No entities with editable Markdown found.");
+        return Ok(());
+    }
     let Some(entity) = select_entity(&entities)? else {
         return Ok(());
     };
 
     let url = base_url
-        .join(&entity.frontmatter_url)
-        .context("Invalid entity frontmatter URL")?;
+        .join(&entity.detail_url)
+        .context("Invalid entity detail URL")?;
     ensure!(
         url.origin() == base_url.origin(),
-        "Entity frontmatter URL points outside the RPG Weave API origin"
+        "Entity detail URL points outside the RPG Weave API origin"
     );
     let response = client
         .get(url.clone())
         .bearer_auth(&api_key)
         .send()
-        .context("Download entity frontmatter")?;
-    let response = check_response(response).context("Download entity frontmatter")?;
+        .context("Download entity Markdown")?;
+    let response = check_response(response).context("Download entity Markdown")?;
     let etag = response
         .headers()
         .get(ETAG)
         .context("Download has no ETag for a conditional save")?
         .clone();
-    let original = response.bytes().context("Read entity frontmatter")?;
+    let markdown: EntityMarkdown = response.json().context("Read entity Markdown fields")?;
+    let (field, original) = if entity.kind == "note" {
+        ("content", markdown.content)
+    } else {
+        ("description", markdown.description)
+    };
+    let original = original.with_context(|| format!("Entity detail has no {field} field"))?;
     let draft_dir = tempfile::Builder::new()
         .prefix("rpgweave-")
         .tempdir()
         .context("Create a temporary draft directory")?;
     let draft_path = draft_dir.path().join("entity.md");
-    fs::write(&draft_path, &original).context("Write entity draft")?;
+    fs::write(&draft_path, original.as_bytes()).context("Write entity draft")?;
 
     let result = (|| {
         edit_file(&draft_path)?;
-        let edited = fs::read(&draft_path).context("Read edited entity draft")?;
+        let edited =
+            fs::read_to_string(&draft_path).context("Read edited entity draft as UTF-8")?;
         if edited == original {
             println!("No changes to save.");
             return Ok(());
         }
 
         let response = client
-            .put(url)
+            .patch(url)
             .bearer_auth(api_key)
             .header(IF_MATCH, etag)
-            .header(CONTENT_TYPE, "text/markdown; charset=utf-8")
-            .body(edited)
+            .json(&BTreeMap::from([(field, edited)]))
             .send()
-            .context("Upload edited frontmatter")?;
+            .context("Save entity Markdown")?;
         if response.status() == StatusCode::PRECONDITION_FAILED {
             bail!("The entity changed on the server while you were editing.");
         }
-        check_response(response).context("Upload edited frontmatter")?;
+        check_response(response).context("Save entity Markdown")?;
         println!("Entity saved.");
         Ok(())
     })();

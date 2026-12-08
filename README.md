@@ -1,6 +1,6 @@
 # RPG Weave CLI
 
-A proof of concept for editing RPG Weave entities from the terminal. It supports worlds, adventures, events, factions, locations, NPCs, species, notes, calendars, months, and weekdays.
+A proof of concept for editing RPG Weave Markdown from the terminal. It supports descriptions for worlds, adventures, events, factions, locations, NPCs, and species, as well as note content.
 
 ## Install on Arch Linux
 
@@ -25,6 +25,6 @@ RPGWEAVE_API_URL=http://localhost:8000 rpgw
 
 The default API URL is `https://rpgweave.com`. Set `RPGWEAVE_API_URL` to use a different server.
 
-Pick an entity with `fzf`. You can search the list by entity name, type, or world name. Edit the downloaded Markdown file and keep the original IDs in the YAML frontmatter. Save and close your editor to push changes. An unchanged file is skipped, and pressing Esc in `fzf` cancels the selection.
+Pick an entity with `fzf`. You can search the list by entity name, type, or world name. The editor opens a file containing only the entity's Markdown. Save and close your editor to update that field. An unchanged file is skipped, and pressing Esc in `fzf` cancels the selection.
 
 If the editor fails or the upload is rejected, the CLI prints the path to the local draft. When a newer version exists on the server, rerun the CLI and merge your changes into the fresh download.
