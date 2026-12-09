@@ -2,16 +2,19 @@
 
 A proof of concept for editing RPG Weave Markdown from the terminal. It supports descriptions for worlds, adventures, events, factions, locations, NPCs, and species, as well as note content.
 
-## Install on Arch Linux
+## Install
 
-From the project directory, install Arch's Rust toolchain and build dependencies, then install `rpgw`:
+Have a valid rust toolchain installed on your sytem then install the `fzf` command via your preferred method.
+
+Once that is done you can run
 
 ```sh
-sudo pacman -S --needed base-devel rust fzf
-PATH="/usr/bin:$PATH" cargo install --locked --path .
+cargo install --locked --path .
 ```
 
-The `PATH` override makes sure the build uses Arch's `cargo` and `rustc` even if another toolchain is on your path. Cargo installs `rpgw` into `~/.cargo/bin` by default; add that directory to your `PATH` if needed.
+To install the package locally on your system.
+
+This is the only installation method for now. Once the project is more fleshed out I will investigate packaging in popular repositories if desired.
 
 ## Run locally
 
@@ -19,12 +22,8 @@ With the RPG Weave test server running on port 8000:
 
 ```sh
 export RPGWEAVE_API_KEY='your-local-api-key' # if it isn't already set
-export EDITOR='nvim'                       # or, for example, 'code --wait'
-RPGWEAVE_API_URL=http://localhost:8000 rpgw
+export RPGWEAVE_API_URL='http://localhost:8000'
+export EDITOR="<nvim/code/emacs/etc...>" # optional if you want to override whatever editor is set by default.
+cargo run
 ```
 
-The default API URL is `https://rpgweave.com`. Set `RPGWEAVE_API_URL` to use a different server.
-
-Pick an entity with `fzf`. You can search the list by entity name, type, or world name. The editor opens a file containing only the entity's Markdown. Save and close your editor to update that field. An unchanged file is skipped, and pressing Esc in `fzf` cancels the selection.
-
-If the editor fails or the upload is rejected, the CLI prints the path to the local draft. When a newer version exists on the server, rerun the CLI and merge your changes into the fresh download.
